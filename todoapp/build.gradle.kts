@@ -18,6 +18,7 @@ repositories {
 }
 
 dependencies {
+	//comment
 	testImplementation ("io.rest-assured:rest-assured:6.0.0")
 	implementation("org.springframework.boot:spring-boot-starter-data-jpa")
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
