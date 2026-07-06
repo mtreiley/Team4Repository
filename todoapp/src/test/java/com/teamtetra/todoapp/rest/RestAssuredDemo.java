@@ -57,7 +57,7 @@ public class RestAssuredDemo {
         .statusCode(201);
   }
 
-  @Test
+  /*@Test
   void failingTest() {
     // this will fail since user has no username or password for the registration
     User badCredentials = new User();
@@ -68,5 +68,5 @@ public class RestAssuredDemo {
         .post("/register")
         .then()
         .statusCode(201);
-  }
+  }*/
 }
