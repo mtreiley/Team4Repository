@@ -1,0 +1,18 @@
+# Git metadata
+.git/
+
+# Frontend — not needed for backend build context
+todoapp/frontend/
+
+# Gradle build outputs and cache
+todoapp/build/
+todoapp/.gradle/
+
+# Local SQLite database — volume is used at runtime
+todoapp/todo.db
+
+# IDE / compiled class output
+todoapp/bin/
+
+# Old/superseded Dockerfile at repo root
+dockerfile

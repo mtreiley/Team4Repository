@@ -1,0 +1,31 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: todoapp/Dockerfile.backend
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:sqlite:/app/data/todo.db
+    volumes:
+      - todo-data:/app/data
+    networks:
+      - todoapp-network
+
+  frontend:
+    build:
+      context: todoapp/frontend
+      dockerfile: Dockerfile.frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      - backend
+    networks:
+      - todoapp-network
+
+volumes:
+  todo-data:
+
+networks:
+  todoapp-network:
+    driver: bridge
