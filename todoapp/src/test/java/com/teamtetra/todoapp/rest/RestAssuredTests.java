@@ -1,6 +1,7 @@
 package com.teamtetra.todoapp.rest;
 
 import static io.restassured.RestAssured.*;
+import static org.hamcrest.Matchers.*;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -92,6 +93,7 @@ public class RestAssuredTests {
         newUser.setUsername("NewUser1");
         newUser.setPassword("P0ssword");
 
+        // Register the user
         given()
             .contentType(ContentType.JSON)
             .body(newUser)
@@ -99,6 +101,15 @@ public class RestAssuredTests {
             .post("/register")
         .then()
             .statusCode(201);
+
+        // Prove the user exists in the database by logging in with those credentials
+        given()
+            .contentType(ContentType.JSON)
+            .body(newUser)
+        .when()
+            .post("/login")
+        .then()
+            .statusCode(200);
     }
 
     @Test
@@ -112,24 +123,120 @@ public class RestAssuredTests {
             .statusCode(200);
     }
 
+    @Test // Wrong password returns 400
+    void loginWrongPasswordReturns400() {
+        User bad = new User();
+        bad.setUsername("T3ster");
+        bad.setPassword("Wr0ngOne");
+
+        given()
+            .contentType(ContentType.JSON)
+            .body(bad)
+        .when()
+            .post("/login")
+        .then()
+            .statusCode(400)
+            .body(equalTo("Invalid username or password"));
+    }
+
+    @Test // Non-existent user returns 400
+    void loginNonExistentUserReturns400() {
+        User ghost = new User();
+        ghost.setUsername("Ghost1");
+        ghost.setPassword("P0ssword");
+
+        given()
+            .contentType(ContentType.JSON)
+            .body(ghost)
+        .when()
+            .post("/login")
+        .then()
+            .statusCode(400)
+            .body(equalTo("Invalid username or password"));
+    }
+
+    @Test // Duplicate username returns 400
+    void registerDuplicateUsernameReturns400() {
+        User duplicate = new User();
+        duplicate.setUsername("T3ster"); // already exists from setup()
+        duplicate.setPassword("P0ssword");
+
+        given()
+            .contentType(ContentType.JSON)
+            .body(duplicate)
+        .when()
+            .post("/register")
+        .then()
+            .statusCode(400)
+            .body(equalTo("Username must be unique"));
+    }
+
+    @Test // Username too short returns 400
+    void registerShortUsernameReturns400() {
+        User user = new User();
+        user.setUsername("Ab1"); // less than 5 characters
+        user.setPassword("P0ssword");
+
+        given()
+            .contentType(ContentType.JSON)
+            .body(user)
+        .when()
+            .post("/register")
+        .then()
+            .statusCode(400)
+            .body(equalTo("Username should be between 5 and 15 characters"));
+    }
+
+    @Test // Weak password returns 400
+    void registerWeakPasswordReturns400() {
+        User user = new User();
+        user.setUsername("Valid1");
+        user.setPassword("alllowercase"); // missing uppercase and digit
+
+        given()
+            .contentType(ContentType.JSON)
+            .body(user)
+        .when()
+            .post("/register")
+        .then()
+            .statusCode(400)
+            .body(equalTo("Password requires all special characters"));
+    }
+
     //--------------------------
     //       To-do tests
     //--------------------------
-    @Test // Add todo
+    @Test // Add todo and verify it shows up in GET
     void addTodoTest() {
+        Todo newTodo = new Todo();
+        newTodo.setTitle("Brand new todo");
+        newTodo.setCompleted(false);
+
+        // Create it
         given()
             .contentType(ContentType.JSON)
             .header("Authorization", "Bearer " + token)
-            .body(testTodo)
+            .body(newTodo)
         .when()
             .post("/todo")
         .then()
             .statusCode(201);
+
+        // Verify it exists in the database via GET
+        given()
+            .header("Authorization", "Bearer " + token)
+        .when()
+            .get("/todo")
+        .then()
+            .statusCode(200)
+            .body("title", hasItem("Brand new todo"));
     }
 
-    @Test // Update todo
+    @Test // Update todo and verify the change persists
     void updateTodoTest() {
         testTodo.setTitle("This is a new title");
+        testTodo.setCompleted(true);
+
         given()
             .contentType(ContentType.JSON)
             .header("Authorization", "Bearer " + token)
@@ -138,20 +245,33 @@ public class RestAssuredTests {
             .put("/todo")
         .then()
             .statusCode(200);
-    }
 
-    @Test // Get todos
-    void getTodoTest() {
+        // Verify the update persisted
         given()
-            .contentType(ContentType.JSON)
             .header("Authorization", "Bearer " + token)
         .when()
             .get("/todo")
         .then()
-            .statusCode(200);
+            .statusCode(200)
+            .body("[0].title", equalTo("This is a new title"))
+            .body("[0].completed", equalTo(true));
     }
 
-    @Test // Delete todos
+    @Test // Get todos — validate payload structure
+    void getTodoTest() {
+        given()
+            .header("Authorization", "Bearer " + token)
+        .when()
+            .get("/todo")
+        .then()
+            .statusCode(200)
+            .body("[0].todoId", notNullValue())
+            .body("[0].title", equalTo("Implement my REST assured test"))
+            .body("[0].completed", equalTo(false))
+            .body("[0].userId", equalTo(testUser.getUserId().intValue()));
+    }
+
+    @Test // Delete todo and verify it's gone
     void deleteTodoTest() {
         given()
             .contentType(ContentType.JSON)
@@ -161,59 +281,167 @@ public class RestAssuredTests {
             .delete("/todo")
         .then()
             .statusCode(200);
+
+        // GET should now fail because no todos remain for this user
+        given()
+            .header("Authorization", "Bearer " + token)
+        .when()
+            .get("/todo")
+        .then()
+            .statusCode(400);
+    }
+
+    @Test // No auth token → 401
+    void getTodoNoTokenReturns401() {
+        given()
+            .contentType(ContentType.JSON)
+        .when()
+            .get("/todo")
+        .then()
+            .statusCode(401)
+            .body(equalTo("Missing or malformed Authorization header"));
+    }
+
+    @Test // Delete non-existent todo → 400
+    void deleteNonExistentTodoReturns400() {
+        Todo ghost = new Todo();
+        ghost.setTodoId(99999L);
+
+        given()
+            .contentType(ContentType.JSON)
+            .header("Authorization", "Bearer " + token)
+            .body(ghost)
+        .when()
+            .delete("/todo")
+        .then()
+            .statusCode(400)
+            .body(equalTo("Could not find matching todo id"));
     }
 
     //subtask get post delete put
 
-    @Test 
+    @Test // Add subtask and verify it shows up in GET
     void addSubtaskTest() {
+        Subtask newSub = new Subtask();
+        newSub.setTitle("Buy groceries");
+        newSub.setTodoId(testTodo.getTodoId());
+        newSub.setCompleted(false);
 
-         given()
+        // Create it
+        given()
             .contentType(ContentType.JSON)
             .header("Authorization", "Bearer " + token)
-            .body(testSubtask)
-            .when()
+            .body(newSub)
+        .when()
             .post("/subtask")
-            .then()
+        .then()
             .statusCode(201);
-    }
 
-    @Test 
-    void updateSubtaskTest() {
-
-        testSubtask.setTitle("new Title!");
-         given()
-            .contentType(ContentType.JSON)
+        // Verify it exists via GET
+        given()
             .header("Authorization", "Bearer " + token)
-            .body(testSubtask)
-            .when()
-            .put("/subtask")
-            .then()
-            .statusCode(200);
-    }
-
-    @Test 
-    void getSubtaskTest() {
-
-         given()
-            .header("Authorization", "Bearer " + token)
-            .queryParam("todoId", testSubtask.getTodoId())
+            .queryParam("todoId", testTodo.getTodoId())
         .when()
             .get("/subtask")
         .then()
-            .statusCode(200);
+            .statusCode(200)
+            .body("title", hasItem("Buy groceries"));
     }
 
-    @Test 
-    void deleteSubtaskTest() {
+    @Test // Update subtask and verify the change persists
+    void updateSubtaskTest() {
+        testSubtask.setTitle("new Title!");
+        testSubtask.setCompleted(true);
 
-         given()
+        given()
             .contentType(ContentType.JSON)
             .header("Authorization", "Bearer " + token)
             .body(testSubtask)
-            .when()
-            .delete("/subtask")
-            .then()
+        .when()
+            .put("/subtask")
+        .then()
             .statusCode(200);
+
+        // Verify the update persisted
+        given()
+            .header("Authorization", "Bearer " + token)
+            .queryParam("todoId", testTodo.getTodoId())
+        .when()
+            .get("/subtask")
+        .then()
+            .statusCode(200)
+            .body("[0].title", equalTo("new Title!"))
+            .body("[0].completed", equalTo(true));
+    }
+
+    @Test // Get subtasks — validate payload structure
+    void getSubtaskTest() {
+        given()
+            .header("Authorization", "Bearer " + token)
+            .queryParam("todoId", testTodo.getTodoId())
+        .when()
+            .get("/subtask")
+        .then()
+            .statusCode(200)
+            .body("[0].subtaskId", notNullValue())
+            .body("[0].title", equalTo("wash dishes"))
+            .body("[0].completed", equalTo(false))
+            .body("[0].todoId", equalTo(testTodo.getTodoId().intValue()));
+    }
+
+    @Test // Delete subtask and verify it's gone
+    void deleteSubtaskTest() {
+        given()
+            .contentType(ContentType.JSON)
+            .header("Authorization", "Bearer " + token)
+            .body(testSubtask)
+        .when()
+            .delete("/subtask")
+        .then()
+            .statusCode(200);
+
+        // Verify it's gone — should return empty list
+        given()
+            .header("Authorization", "Bearer " + token)
+            .queryParam("todoId", testTodo.getTodoId())
+        .when()
+            .get("/subtask")
+        .then()
+            .statusCode(200)
+            .body("size()", equalTo(0));
+    }
+
+    @Test // Add subtask to non-existent todo → 400
+    void addSubtaskInvalidTodoReturns400() {
+        Subtask orphan = new Subtask();
+        orphan.setTitle("Orphan");
+        orphan.setTodoId(99999L);
+        orphan.setCompleted(false);
+
+        given()
+            .contentType(ContentType.JSON)
+            .header("Authorization", "Bearer " + token)
+            .body(orphan)
+        .when()
+            .post("/subtask")
+        .then()
+            .statusCode(400)
+            .body(equalTo("Could not find matching todo id"));
+    }
+
+    @Test // Delete non-existent subtask → 400
+    void deleteNonExistentSubtaskReturns400() {
+        Subtask ghost = new Subtask();
+        ghost.setSubtaskId(99999L);
+
+        given()
+            .contentType(ContentType.JSON)
+            .header("Authorization", "Bearer " + token)
+            .body(ghost)
+        .when()
+            .delete("/subtask")
+        .then()
+            .statusCode(400)
+            .body(equalTo("Could not find matching subtask id"));
     }
 }

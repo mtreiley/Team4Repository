@@ -1,0 +1,48 @@
+# ─── Stage 1: Build ───────────────────────────────────────────────────────────
+# We use a plain JDK image and run the project's own Gradle wrapper (./gradlew)
+# so the Gradle version inside the container matches gradle-wrapper.properties
+# (currently 9.5.1). Using a pre-installed Gradle image risks version mismatches.
+FROM eclipse-temurin:21-jdk-alpine AS builder
+
+WORKDIR /app
+
+# Copy the Gradle wrapper first so Docker can cache the Gradle download layer
+# separately from our source code. Gradle is downloaded on first run and cached
+# in ~/.gradle inside the image layer.
+COPY gradlew ./
+COPY gradle ./gradle
+
+# Make the wrapper executable (it loses the +x bit on Windows hosts).
+RUN chmod +x gradlew
+
+# Copy build scripts and let Gradle resolve dependencies.
+# This layer is cached as long as build.gradle.kts / settings.gradle.kts don't change.
+COPY build.gradle.kts settings.gradle.kts ./
+RUN ./gradlew dependencies --no-daemon || true
+
+# Copy the full source and build the fat JAR.
+# -x test skips tests so the image builds quickly; run tests separately in CI.
+COPY src ./src
+RUN ./gradlew bootJar -x test --no-daemon
+
+# ─── Stage 2: Run ─────────────────────────────────────────────────────────────
+# Lean JRE-only image — no compiler or build tools needed at runtime.
+FROM eclipse-temurin:21-jre-alpine
+
+WORKDIR /app
+
+# Copy only the compiled JAR from the builder stage.
+COPY --from=builder /app/build/libs/*.jar app.jar
+
+# SQLite writes todo.db to the working directory by default.
+# A named volume mounted here keeps the database file on the host so data
+# persists across container rebuilds (wired up in docker-compose.yml).
+VOLUME /app/data
+
+# Override the datasource URL so SQLite writes into the mounted volume directory.
+ENV SPRING_DATASOURCE_URL=jdbc:sqlite:/app/data/todo.db
+
+# Spring Boot listens on 8080 by default.
+EXPOSE 8080
+
+ENTRYPOINT ["java", "-jar", "app.jar"]

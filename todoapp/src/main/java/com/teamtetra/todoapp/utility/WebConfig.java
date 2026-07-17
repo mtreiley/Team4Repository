@@ -1,5 +1,6 @@
 package com.teamtetra.todoapp.utility;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -18,6 +19,15 @@ public class WebConfig implements WebMvcConfigurer {
     private final AuthInterceptor authInterceptor;
 
     /**
+     * The allowed CORS origin is read from the CORS_ALLOWED_ORIGIN environment variable.
+     * This lets us use the same Docker image in different environments without rebuilding:
+     *   - Locally:     CORS_ALLOWED_ORIGIN defaults to http://localhost:4200
+     *   - On AWS EC2:  set CORS_ALLOWED_ORIGIN=http://<ec2-public-ip>:4200 in docker-compose.yml
+     */
+    @Value("${cors.allowed-origin:http://localhost:4200}")
+    private String allowedOrigin;
+
+    /**
      * Configures Cross-Origin Resource Sharing (CORS) rules for the application.
      * CORS is a browser security feature that blocks requests from one origin
      * (e.g. http://localhost:4200) to a different origin (e.g. http://localhost:8080)
@@ -26,7 +36,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**") // Apply CORS rules to all endpoints in the API
-                .allowedOrigins("http://localhost:4200") // Only allow requests from our frontend
+                .allowedOrigins(allowedOrigin) // Configured via environment variable
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS") // HTTP methods the frontend can use
                 .allowedHeaders("*") // Allow any headers (e.g. Authorization, Content-Type)
                 .allowCredentials(true); // Allow cookies/auth headers to be sent with requests

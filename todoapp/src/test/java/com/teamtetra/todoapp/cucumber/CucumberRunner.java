@@ -26,7 +26,10 @@ import org.springframework.test.context.TestPropertySource;
 @SelectPackages({"features", "com.teamtetra.todoapp.cucumber"}) // This tells junit to include the features directory of "resources" and the steps package as part of the suite
 @ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "com.teamtetra.todoapp.cucumber") // This tells CUCUMBER where the code associated with the acceptance criteria is located
 @ConfigurationParameter(key = PLUGIN_PROPERTY_NAME, value = "html:reports/cucumber-report.html") // This tells Cucumber to create an html test report
-@ConfigurationParameter(key = "cucumber.filter.tags", value = "@current")
+// Removed @current tag filter so all scenarios run in CI.
+// During local development, restore this line and tag the scenario you're
+// working on with @current to run just that one scenario:
+// @ConfigurationParameter(key = "cucumber.filter.tags", value = "@current")
 @CucumberContextConfiguration // This tells Spring to manage dependency injection for Cucumber
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT) // spins up the application web server for testing
 @TestPropertySource(locations = "classpath:test.properties") // tells Spring to use our test properties
@@ -42,7 +45,7 @@ public class CucumberRunner {
   @Before
   public void setup() {
     ChromeOptions options = new ChromeOptions();
-    // options.addArguments("--headless");
+    options.addArguments("--headless");
     options.addArguments("--start-maximized");
 
     driver = new ChromeDriver(options);// This initializes a web driver that interacts with Chrome

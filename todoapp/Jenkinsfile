@@ -1,0 +1,49 @@
+pipeline {
+    agent any
+
+    // No triggers defined — run manually by clicking "Build Now" in Jenkins.
+    // To enable automatic runs on every push later, add:
+    //   triggers { pollSCM('H/5 * * * *') }
+
+    stages {
+
+        stage('Checkout') {
+            // Pull the latest code from GitHub before running tests.
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Backend Tests') {
+            // Runs all backend tests in one command:
+            // - Cucumber .feature file tests
+            // - REST Assured integration tests
+            // - Any other JUnit tests
+            // Uses the Gradle wrapper so the version matches gradle-wrapper.properties.
+            steps {
+                dir('todoapp') {
+                    sh './gradlew test'
+                }
+            }
+        }
+
+        stage('Frontend Tests') {
+            // Installs dependencies and runs Vitest in single-run mode (no watch).
+            steps {
+                dir('todoapp/frontend') {
+                    sh 'npm ci'
+                    sh 'npx vitest run'
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'All tests passed.'
+        }
+        failure {
+            echo 'Tests failed. Check the console output above for details.'
+        }
+    }
+}

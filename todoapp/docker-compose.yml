@@ -1,0 +1,37 @@
+services:
+
+  # ── Spring Boot backend ──────────────────────────────────────────────────────
+  backend:
+    build:
+      context: .                      # build context is the todoapp/ directory
+      dockerfile: Dockerfile.backend
+    # Named volume keeps todo.db on the host so data survives container rebuilds.
+    volumes:
+      - db-data:/app/data
+    networks:
+      - app-network
+    # No ports exposed to the host — only the frontend container needs to reach
+    # the backend, and it does so over the internal Docker network.
+
+  # ── Angular frontend (served by Nginx) ──────────────────────────────────────
+  frontend:
+    build:
+      context: .                      # build context is the todoapp/ directory
+      dockerfile: Dockerfile.frontend
+    ports:
+      - "4200:80"                     # visit http://localhost:4200 in your browser
+    depends_on:
+      - backend                       # wait for backend container to start first
+    networks:
+      - app-network
+
+# ── Shared network ────────────────────────────────────────────────────────────
+# Both containers join this network so "backend" resolves to the backend
+# container's IP (used in nginx.conf's proxy_pass directive).
+networks:
+  app-network:
+    driver: bridge
+
+# ── Named volume for SQLite persistence ──────────────────────────────────────
+volumes:
+  db-data:
